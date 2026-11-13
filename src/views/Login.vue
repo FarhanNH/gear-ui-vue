@@ -51,11 +51,19 @@
           />
         </div>
 
+        <!-- Turnstile widget (rendered only when VITE_TURNSTILE_SITE_KEY is set) -->
+        <div v-if="hasTurnstile" class="turnstile-field">
+          <div ref="turnstileContainer" class="turnstile-widget"></div>
+          <p v-if="widgetError" class="widget-error" role="alert">
+            {{ widgetError }}
+          </p>
+        </div>
+
         <!-- Submit -->
         <button
           type="submit"
           class="login-button"
-          :disabled="loading || !username || !password"
+          :disabled="loading || !username || !password || (hasTurnstile && !turnstileToken)"
           :aria-busy="loading"
         >
           <span v-if="loading" class="spinner" aria-hidden="true"></span>
@@ -67,9 +75,31 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
+
+interface TurnstileRenderOptions {
+  sitekey: string
+  callback: (token: string) => void
+  'expired-callback'?: () => void
+  'error-callback'?: () => void
+}
+
+interface TurnstileApi {
+  render: (container: HTMLElement, options: TurnstileRenderOptions) => string
+  reset: (widgetId?: string) => void
+  remove: (widgetId: string) => void
+}
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi
+  }
+}
+
+const TURNSTILE_SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? '').trim()
 
 const router = useRouter()
 const route = useRoute()
@@ -80,12 +110,80 @@ const password = ref('')
 const error = ref('')
 const loading = ref(false)
 
+const hasTurnstile = Boolean(TURNSTILE_SITE_KEY)
+const turnstileContainer = ref<HTMLElement | null>(null)
+const turnstileToken = ref('')
+const widgetError = ref('')
+const widgetId = ref<string | null>(null)
+
+function loadTurnstileScript(): Promise<TurnstileApi> {
+  if (window.turnstile) {
+    return Promise.resolve(window.turnstile)
+  }
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]`)
+    if (existing) {
+      existing.addEventListener('load', () => {
+        if (window.turnstile) resolve(window.turnstile)
+        else reject(new Error('Turnstile API unavailable'))
+      }, { once: true })
+      existing.addEventListener('error', () => reject(new Error('Failed to load Turnstile script')), { once: true })
+      return
+    }
+
+    const script = document.createElement('script')
+    script.src = TURNSTILE_SCRIPT_URL
+    script.async = true
+    script.defer = true
+    script.onload = () => {
+      if (window.turnstile) resolve(window.turnstile)
+      else reject(new Error('Turnstile API unavailable'))
+    }
+    script.onerror = () => reject(new Error('Failed to load Turnstile script'))
+    document.head.appendChild(script)
+  })
+}
+
+onMounted(async () => {
+  if (!hasTurnstile) return
+  try {
+    const api = await loadTurnstileScript()
+    if (!turnstileContainer.value) return
+    widgetId.value = api.render(turnstileContainer.value, {
+      sitekey: TURNSTILE_SITE_KEY,
+      callback: (token: string) => {
+        turnstileToken.value = token
+        widgetError.value = ''
+      },
+      'expired-callback': () => {
+        turnstileToken.value = ''
+      },
+      'error-callback': () => {
+        turnstileToken.value = ''
+        widgetError.value = 'Security verification failed. Please refresh and try again.'
+      },
+    })
+  } catch {
+    widgetError.value = 'Security verification failed to load. Please check your connection or script blocker and refresh the page.'
+  }
+})
+
+onUnmounted(() => {
+  if (widgetId.value !== null && window.turnstile) {
+    window.turnstile.remove(widgetId.value)
+    widgetId.value = null
+  }
+})
+
 async function handleLogin() {
+  if (hasTurnstile && !turnstileToken.value) return
+
   error.value = ''
   loading.value = true
 
   try {
-    await authStore.login(username.value, password.value)
+    await authStore.login(username.value, password.value, turnstileToken.value)
     const redirect = route.query.redirect
     const destination =
       typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
@@ -95,6 +193,10 @@ async function handleLogin() {
   } catch (err: unknown) {
     error.value =
       err instanceof Error ? err.message : 'Login failed. Please try again.'
+    turnstileToken.value = ''
+    if (hasTurnstile && widgetId.value !== null && window.turnstile) {
+      window.turnstile.reset(widgetId.value)
+    }
   } finally {
     loading.value = false
   }
@@ -180,6 +282,22 @@ async function handleLogin() {
   background-color: #f9fafb;
   cursor: not-allowed;
   color: #9ca3af;
+}
+
+.turnstile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.turnstile-widget {
+  min-height: 65px;
+}
+
+.widget-error {
+  color: #b91c1c;
+  font-size: 0.8125rem;
+  margin: 0;
 }
 
 .login-button {

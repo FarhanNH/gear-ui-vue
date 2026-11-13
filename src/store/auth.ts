@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { GEAR_CLIENT_HEADER, GEAR_CLIENT_VALUE } from '@/api/client'
 
 const TOKEN_KEY = 'gear_token'
 const EXPIRES_AT_KEY = 'gear_expires_at'
@@ -20,11 +21,14 @@ export const useAuthStore = defineStore('auth', {
      * On success stores token + expiry in state and localStorage.
      * On 401 or 429 throws an error with the server-provided message.
      */
-    async login(username: string, password: string): Promise<void> {
+    async login(username: string, password: string, turnstileToken = ''): Promise<void> {
       const res = await fetch(`${BASE_URL}/v1/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        headers: {
+          'Content-Type': 'application/json',
+          [GEAR_CLIENT_HEADER]: GEAR_CLIENT_VALUE,
+        },
+        body: JSON.stringify({ username, password, turnstile_token: turnstileToken }),
       })
 
       if (!res.ok) {

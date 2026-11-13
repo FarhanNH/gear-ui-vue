@@ -78,9 +78,14 @@ certs allowed.
 
 Configuration uses `VITE_`-prefixed environment variables.
 
-| Variable            | Default                  | Description                     |
-| ------------------- | ------------------------ | ------------------------------- |
-| `VITE_API_BASE_URL` | `https://localhost:8443` | Base URL of the gear-engine API |
+| Variable                  | Default                  | Description                                                                 |
+| ------------------------- | ------------------------ | --------------------------------------------------------------------------- |
+| `VITE_API_BASE_URL`       | `https://localhost:8443` | Base URL of the gear-engine API (production: `https://api.kepolab.com/gear`) |
+| `VITE_TURNSTILE_SITE_KEY` | *(unset)*                | Cloudflare Turnstile site key for login; omit in local dev to skip widget   |
+
+When `VITE_TURNSTILE_SITE_KEY` is unset or empty, the login page skips loading the
+Turnstile widget and submits `turnstile_token: ""` so local development works when
+Turnstile verification is disabled on `gear-engine`.
 
 > Never commit real `.env` files or secret values.
 
@@ -114,27 +119,25 @@ See `.kiro/steering/` for detailed product, tech, and structure documentation.
 npm run build
 ```
 
-The type-checked, bundled output is written to `dist/`, which can be served by
-any static file host. Ensure the deployed app can reach the `gear-engine` API
-(configure a reverse proxy for `/v1` or set the appropriate base URL).
+The type-checked, bundled output is written to `dist/`, which includes
+`public/_redirects` (`/*  /index.html  200`) for SPA fallback routing on
+Cloudflare Pages.
 
-## CI/CD
+### Cloudflare Pages Settings
 
-The workflow in `.github/workflows/deploy.yml` checks pushes and pull requests
-to `master`. Pushing a `vMAJOR.MINOR.PATCH` tag whose commit belongs to `master`
-builds `ghcr.io/farhannh/gear-ui-vue:<tag>` and deploys only `gear-ui` through
-`/opt/apps/gear/deploy.sh` on the VPS. The shared deployment kit is maintained
-in the `gear-engine` repository under `deploy/` and must already be installed.
+- **Production branch:** `master`
+- **Build command:** `npm run build`
+- **Build output directory:** `dist`
+- **Environment variables:** `VITE_API_BASE_URL=https://api.kepolab.com/gear`,
+  `VITE_TURNSTILE_SITE_KEY=<site key>`
 
-Configure `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_SSH_KEY`, and
-`VPS_FINGERPRINT` in repository Actions secrets. The VPS deploy user also needs
-pull access to the private GHCR package.
+## CI
 
-The Docker build defaults `VITE_API_BASE_URL` to an empty string so `/v1`
-requests use the UI Nginx proxy. Local `.env*` files are excluded from the Docker
-build context; runtime Nginx environment variables cannot change the compiled
-API URL. The production build includes TypeScript checking; there is no UI
-unit-test or lint script yet. CI also runs `npm audit --audit-level=moderate`.
+The workflow in `.github/workflows/deploy.yml` runs on pushes and pull requests
+to `master`, executing `npm audit --audit-level=moderate`, `npm run type-check`,
+and `npm run build`. Production deployment is handled by Cloudflare Pages
+connected to `master` (container image builds and VPS deploys are no longer
+triggered from this workflow).
 
 ## Security Notes
 

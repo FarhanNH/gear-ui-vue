@@ -14,6 +14,8 @@
 // ---------------------------------------------------------------------------
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'https://localhost:8443'
+export const GEAR_CLIENT_HEADER = 'X-Gear-Client'
+export const GEAR_CLIENT_VALUE = 'gear-ui'
 
 // ---------------------------------------------------------------------------
 // Type definitions
@@ -80,6 +82,9 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   const authStore = useAuthStore()
 
   const headers = new Headers(options.headers)
+
+  // Identify this client for edge/proxy filtering
+  headers.set(GEAR_CLIENT_HEADER, GEAR_CLIENT_VALUE)
 
   // Inject auth token if available
   if (authStore.token) {
