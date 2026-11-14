@@ -124,14 +124,20 @@ function loadTurnstileScript(): Promise<TurnstileApi> {
   return new Promise((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>(`script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]`)
     if (existing) {
-      existing.addEventListener('load', () => {
+      const onLoad = () => {
+        existing.removeEventListener('load', onLoad)
+        existing.removeEventListener('error', onError)
         if (window.turnstile) resolve(window.turnstile)
         else reject(new Error('Turnstile API unavailable'))
-      }, { once: true })
-      existing.addEventListener('error', () => {
+      }
+      const onError = () => {
+        existing.removeEventListener('load', onLoad)
+        existing.removeEventListener('error', onError)
         existing.remove()
         reject(new Error('Failed to load Turnstile script'))
-      }, { once: true })
+      }
+      existing.addEventListener('load', onLoad)
+      existing.addEventListener('error', onError)
       return
     }
 
