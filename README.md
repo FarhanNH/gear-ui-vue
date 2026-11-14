@@ -96,6 +96,7 @@ npm run dev          # start the Vite dev server
 npm run build        # type-check (vue-tsc) then build for production
 npm run preview      # preview the production build locally
 npm run type-check   # run vue-tsc --noEmit only
+node --test tests/login-turnstile.test.cjs  # test Turnstile script retry (uses installed TypeScript)
 ```
 
 ## Project Structure

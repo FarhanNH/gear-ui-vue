@@ -128,7 +128,10 @@ function loadTurnstileScript(): Promise<TurnstileApi> {
         if (window.turnstile) resolve(window.turnstile)
         else reject(new Error('Turnstile API unavailable'))
       }, { once: true })
-      existing.addEventListener('error', () => reject(new Error('Failed to load Turnstile script')), { once: true })
+      existing.addEventListener('error', () => {
+        existing.remove()
+        reject(new Error('Failed to load Turnstile script'))
+      }, { once: true })
       return
     }
 
@@ -140,7 +143,10 @@ function loadTurnstileScript(): Promise<TurnstileApi> {
       if (window.turnstile) resolve(window.turnstile)
       else reject(new Error('Turnstile API unavailable'))
     }
-    script.onerror = () => reject(new Error('Failed to load Turnstile script'))
+    script.onerror = () => {
+      script.remove()
+      reject(new Error('Failed to load Turnstile script'))
+    }
     document.head.appendChild(script)
   })
 }
